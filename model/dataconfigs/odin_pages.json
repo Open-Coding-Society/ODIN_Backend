@@ -662,7 +662,7 @@
     {
       "name": "team",
       "title": "Meet the team",
-      "text": "Pick someone to see what they studied and what their job is."
+      "text": "The people building ODIN: what each of them studied, where they come from and what they do at the company."
     },
     {
       "name": "team_connor_heffler",
@@ -677,8 +677,12 @@
           "text": "B.S. in Economics and Entrepreneurship"
         },
         {
-          "title": "What the job is",
-          "text": "A founder starts the company. A CEO sets its direction and answers for its big decisions."
+          "title": "Background",
+          "text": "Played Division I football at Cal Poly. He had concussions himself and saw how they affected his teammates."
+        },
+        {
+          "title": "At ODIN",
+          "text": "Leads business development, strategy, operations, partnerships, intellectual property and fundraising."
         }
       ]
     },
@@ -692,11 +696,15 @@
       "items": [
         {
           "title": "Studied",
-          "text": "M.S. in Biomedical Engineering"
+          "text": "M.S. in Biomedical Engineering, with a focus on bioinstrumentation"
         },
         {
-          "title": "What the job is",
-          "text": "A product manager works out what the people using a product need, and plans what gets built."
+          "title": "Background",
+          "text": "Has worked in medical technology, with experience in regulatory processes and user-centered design."
+        },
+        {
+          "title": "At ODIN",
+          "text": "Runs clinical testing, regulatory compliance and the user experience, and works on the virtual reality engineering."
         }
       ]
     },
@@ -713,8 +721,12 @@
           "text": "B.S. in Biochemistry"
         },
         {
-          "title": "What the job is",
-          "text": "A software architect plans how the parts of the software fit together."
+          "title": "Background",
+          "text": "Has built web apps at software startups for more than seven years: as a developer, engineering manager and designer, and in customer support, QA and sales."
+        },
+        {
+          "title": "At ODIN",
+          "text": "Plans the software architecture, how it scales and the product roadmap."
         }
       ]
     },
@@ -728,11 +740,15 @@
       "items": [
         {
           "title": "Studied",
-          "text": "M.S. in Biomedical Engineering and B.S. in Computer Engineering"
+          "text": "M.S. in Biomedical Engineering (in progress) and B.S. in Computer Engineering"
         },
         {
-          "title": "What the job is",
-          "text": "A lead software engineer writes software and guides the other engineers on it."
+          "title": "Background",
+          "text": "Works in embedded systems, biomedical research and data management."
+        },
+        {
+          "title": "At ODIN",
+          "text": "Builds the full-stack web software, manages the data and works on the virtual reality engineering."
         }
       ]
     },
