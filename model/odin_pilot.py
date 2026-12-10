@@ -12,10 +12,9 @@ class OdinPilot(db.Model):
     status = db.Column(db.String(12), nullable=False, default='new')
     submitted = db.Column(db.Date, nullable=False, default=date.today)
     follow_up = db.Column(db.Date)
-    ocs_person_id = db.Column(db.Integer, nullable=True)
 
     def read(self):
-        return dict(ocs_person_id=self.ocs_person_id, id=self.id, organization=self.organization, name=self.name, email=self.email,
+        return dict(id=self.id, organization=self.organization, name=self.name, email=self.email,
                     message=self.message, status=self.status, submitted=self.submitted.isoformat(),
                     follow_up=self.follow_up.isoformat() if self.follow_up else None)
 

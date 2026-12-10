@@ -4,8 +4,6 @@ from pathlib import Path
 import secrets
 import sys
 import tempfile
-from unittest.mock import patch, Mock
-import requests
 
 from sqlalchemy import create_engine
 
@@ -53,48 +51,8 @@ def verify(directory):
     result = admin.get(path).json
     assert result['attention'] == [] and result['requests'][0]['status'] == 'closed'
 
-    # No OCS identity supplied by the browser is trusted. Email stays usable offline.
-    assert guest.get('/api/odin/chat/account').status_code == 401
-    assert guest.post(path, json={**payload, 'reply_channel': 'chat'}).status_code == 401
-    assert admin.post(item + '/chat').status_code == 400
-    guest.set_cookie('jwt_java_spring', 'test-ocs-cookie')
-    good_person = Mock(status_code=200)
-    good_person.json.return_value = {'id': 77, 'uid': 'requester', 'name': 'Requester'}
-    with patch('api.odin_pilots_api.contact_allowed', return_value=True), patch('api.odin_pilots_api.requests.request') as remote:
-        remote.return_value = good_person
-        assert guest.get('/api/odin/chat/account').json['id'] == 77
-        assert guest.post(path, json={**payload, 'reply_channel': 'chat', 'ocs_person_id': 999}).status_code == 400
-        reply = guest.post(path, json={**payload, 'reply_channel': 'chat'})
-        assert reply.status_code == 201, reply.data
-        chat_item = path + '/' + str(reply.json['id'])
-        row = next(r for r in admin.get(path).json['requests'] if r['id'] == reply.json['id'])
-        assert row['ocs_person_id'] == 77  # not the forged browser value
-        assert guest.post(chat_item + '/chat').status_code == 401
-        assert member.post(chat_item + '/chat').status_code == 403
-        assert admin.post(chat_item + '/chat').status_code == 401
-        admin.set_cookie('jwt_java_spring', 'test-admin-ocs-cookie')
-        admin_person = Mock(status_code=200)
-        admin_person.json.return_value = {'id': 88, 'uid': 'admin', 'name': 'Admin'}
-        conversation = Mock(status_code=200)
-        conversation.json.return_value = {'id': 123}
-        remote.side_effect = [admin_person, conversation]
-        opened = admin.post(chat_item + '/chat')
-        assert opened.status_code == 200, opened.data
-        assert opened.json['url'] == 'https://pages.opencodingsociety.com/dm?dm=123'
-        call = remote.call_args
-        assert call.kwargs['json'] == {'otherPersonIds': [77]}
-        assert call.kwargs['cookies'] == {'jwt_java_spring': 'test-admin-ocs-cookie'}
-        assert call.kwargs['allow_redirects'] is False
-        remote.side_effect = requests.Timeout()
-        assert guest.post(path, json={**payload, 'reply_channel': 'chat'}).status_code == 503
-        assert guest.post(path, json=payload).status_code == 201
-        remote.side_effect = None
-        remote.return_value = Mock(status_code=401)
-        assert guest.post(path, json={**payload, 'reply_channel': 'chat'}).status_code == 401
-
-
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory() as directory:
         verify(directory)
-    print('PASS: intake, admin access, scheduling, overdue follow-up and closure, verified OCS identity, admin chat access and email fallback')
+    print('PASS: intake, admin access, scheduling, overdue follow-up and closure')
