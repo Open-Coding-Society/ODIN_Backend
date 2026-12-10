@@ -466,3 +466,21 @@ first migration; this section is the summary.
 5. On production, update the schema: `python scripts/db_init.py`
 
 6. Push local changes to production: `python scripts/db_restore-sqlite2prod.py` (must exit 0)
+
+### ODIN trial chat deployment
+
+Trial requests can optionally link to a verified OCS account. Before starting the updated
+backend, run `python scripts/db_upgrade.py` in the backend environment to back up the
+database and add the nullable `odin_pilot.ocs_person_id` column. Existing requests remain
+email-only. For Docker, after building the updated image, run
+`docker compose run --rm web python scripts/db_upgrade.py`, then restart the web service.
+Deploy the backend before the frontend.
+
+The visitor and responding admin sign in at https://pages.opencodingsociety.com/login.
+ODIN validates the shared HttpOnly OCS cookie against the OCS person endpoint; it never
+stores passwords or tokens. Admin Open chat uses the OCS conversation API and opens
+https://pages.opencodingsociety.com/dm. The ODIN chat shortcut opens that same inbox.
+Email remains available without an account or when OCS cannot be reached.
+Localhost cannot receive the production domain's cookie: full live sign-in verification
+requires the ODIN production domain. The isolated verification script mocks OCS responses
+and does not send messages or create real conversations.
