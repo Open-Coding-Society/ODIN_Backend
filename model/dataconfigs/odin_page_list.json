@@ -42,6 +42,12 @@
     "menu": "About"
   },
   {
+    "name": "news",
+    "title": "News and events",
+    "description": "Events, press articles and news from ODIN Diagnostics.",
+    "menu": "News"
+  },
+  {
     "name": "contact",
     "title": "Contact us",
     "description": "For questions about ODIN or the company, call or email us.",

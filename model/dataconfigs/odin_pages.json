@@ -776,6 +776,12 @@
       ]
     }
   ],
+  "news": [
+    {
+      "name": "intro",
+      "text": "Events, press articles and news from ODIN Diagnostics."
+    }
+  ],
   "contact": [
     {
       "name": "intro",
