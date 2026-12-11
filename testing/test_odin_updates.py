@@ -76,6 +76,10 @@ class CheckedUpdate(unittest.TestCase):
     def test_a_day_that_is_not_text_is_refused(self):
         self.assertIn('day', checked_update(dict(self.GOOD, day=20270115))[1])
 
+    def test_a_day_in_another_shape_is_refused(self):
+        for day in ('20270115', '2027-W01-1', '0001-01-01', '2027-1-5', '2027-01-15T10:00'):
+            self.assertIn('day', checked_update(dict(self.GOOD, day=day))[1], day)
+
 
 if __name__ == '__main__':
     unittest.main()

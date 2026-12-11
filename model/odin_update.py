@@ -1,5 +1,6 @@
 """ News and events items an Admin posts on the ODIN website """
 # Written with the help of an AI tool (Claude Code).
+import re
 from datetime import date
 
 from __init__ import db
@@ -13,6 +14,8 @@ KINDS = ('event', 'press', 'news')
 TITLE_MAX = 120
 SUMMARY_MAX = 300
 LINK_MAX = 500
+
+DAY_PATTERN = re.compile(r'\d{4}-\d{2}-\d{2}')
 
 
 def pick_updates(updates, kind, today):
@@ -62,8 +65,13 @@ def checked_update(body):
         if problem:
             errors['title'] = problem
 
+    # Only the form's own shape, year-month-day, and a year the database can hold
     try:
-        values['day'] = date.fromisoformat(body.get('day'))
+        if not DAY_PATTERN.fullmatch(body.get('day')):
+            raise ValueError
+        values['day'] = date.fromisoformat(body['day'])
+        if values['day'].year < 1000:
+            raise ValueError
     except (TypeError, ValueError):
         errors['day'] = 'must be a date, such as 2027-01-15'
 
