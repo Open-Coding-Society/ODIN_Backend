@@ -41,6 +41,7 @@ from api.odin_api import odin_api  # ODIN Diagnostics website content
 from api.odin_pilots_api import odin_pilots_api
 from api.odin_records_api import odin_records_api  # ODIN eye-tracking demo runs and sign-up counts
 from api.odin_contact_api import odin_contact_api  # ODIN contact form messages
+from api.odin_updates_api import odin_updates_api  # ODIN news and events items
 #from api.announcement import announcement_api ##temporary revert
 
 # database Initialization functions
@@ -66,6 +67,7 @@ from model.odin_section import initOdinSections
 from model.odin_site import initOdinSite
 from model.odin_record import initOdinRecords
 from model.odin_message import initOdinMessages
+from model.odin_update import initOdinUpdates
 # from model.announcement import Announcement ##temporary revert
 
 # server only Views
@@ -112,6 +114,7 @@ app.register_blueprint(odin_api)  # Register the ODIN Diagnostics website conten
 app.register_blueprint(odin_pilots_api)
 app.register_blueprint(odin_records_api)  # Register the ODIN demo runs and sign-up counts API
 app.register_blueprint(odin_contact_api)  # Register the ODIN contact form and its messages API
+app.register_blueprint(odin_updates_api)  # Register the ODIN news and events API
 # app.register_blueprint(announcement_api) ##temporary revert
 
 # Jokes file initialization
@@ -323,6 +326,7 @@ def generate_data():
     initOdinSections()  # ODIN page sections from model/dataconfigs/odin_pages.json
     initOdinRecords()  # the sign-up and demo run tables
     initOdinMessages()  # the contact form messages table
+    initOdinUpdates()  # the news and events table
 
 # Register the custom command group with the Flask application
 app.cli.add_command(custom_cli)
