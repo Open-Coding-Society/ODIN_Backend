@@ -68,6 +68,7 @@ from model.odin_site import initOdinSite
 from model.odin_record import initOdinRecords
 from model.odin_message import initOdinMessages
 from model.odin_update import initOdinUpdates
+from model.odin_ready import readyOdinUpdates
 # from model.announcement import Announcement ##temporary revert
 
 # server only Views
@@ -120,6 +121,10 @@ app.register_blueprint(odin_updates_api)  # Register the ODIN news and events AP
 # Jokes file initialization
 with app.app_context():
     initJokes()
+
+# ODIN news and events: a database that is already there gets the table and the page by itself
+with app.app_context():
+    readyOdinUpdates()
 
 # Tell Flask-Login the view function name of your login route
 login_manager.login_view = "login"
