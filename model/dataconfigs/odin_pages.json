@@ -18,7 +18,19 @@
       "title": "ODIN Diagnostics",
       "text": "Eye tracking to help assess concussions at the point of care.",
       "image": "hero-headset-lens.webp",
-      "image_alt": "Green light falls on one lens of a headset, seen up close from the side the wearer looks into."
+      "image_alt": "Green light falls on one lens of a headset, seen up close from the side the wearer looks into.",
+      "action": "Learn how it works",
+      "kicker": "Concussion care, powered by ODIN"
+    },
+    {
+      "name": "approach",
+      "title": "A smarter approach to concussion care",
+      "text": "ODIN measures how the eyes move during a short assessment in a headset, and a machine-learning model evaluates those measurements. The aim is to give a health care professional objective information to help them decide at the point of care.",
+      "kicker": "Our mission"
+    },
+    {
+      "name": "explore",
+      "title": "Explore ODIN"
     },
     {
       "name": "eyes",
