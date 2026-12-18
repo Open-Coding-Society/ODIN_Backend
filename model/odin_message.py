@@ -15,8 +15,23 @@ FIELDS = {
     'message': (TEXT, 2000),
 }
 
-# A message is new until an Admin marks it handled. An Admin can mark it new again.
-STATUSES = ('new', 'handled')
+# A message is new until an Admin marks it handled, or spam. An Admin can mark it new again.
+STATUSES = ('new', 'handled', 'spam')
+
+# What a message is about, so an Admin can answer the trial requests first. 'general' is the
+# topic of a message no keyword matched.
+TOPICS = ('pilot', 'school', 'press', 'general')
+
+# [topic, its keywords], checked in this order: the first topic with a keyword in the message wins,
+# so "a school team" is a pilot. A list, not a dict, so the order is plain to see.
+TOPIC_KEYWORDS = [
+    ['pilot', ['clinic', 'trial', 'hospital', 'pilot', 'team', 'try']],
+    ['school', ['school', 'teacher', 'district', 'student']],
+    ['press', ['article', 'interview', 'reporter', 'news']],
+]
+
+# The longest private note an Admin can keep on a message (checked in api/odin_contact_api.py)
+NOTE_MAX = 1000
 
 # One address, no spaces, an @ and a dot after it. The mail itself is never sent from here, so this
 # only catches a typo; an Admin who answers still reads the address.
@@ -101,6 +116,11 @@ class OdinMessage(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     status = db.Column(db.String(20), nullable=False, default='new')
     handled_at = db.Column(db.DateTime, nullable=True)
+    # Each new column allows NULL, so scripts/db_upgrade.py adds it to the live table in place.
+    # topic is NULL for a message saved before topics were kept; triage_messages fills it in.
+    topic = db.Column(db.String(20), nullable=True)
+    note = db.Column(db.Text, nullable=True)
+    handled_by = db.Column(db.String(255), nullable=True)
 
     def __init__(self, values):
         for key in FIELDS:
@@ -113,7 +133,8 @@ class OdinMessage(db.Model):
     def read(self):
         return {'id': self.id, 'name': self.name, 'email': self.email, 'message': self.message,
                 'created_at': self.created_at.isoformat() + 'Z', 'status': self.status,
-                'handled_at': self.handled_at.isoformat() + 'Z' if self.handled_at else None}
+                'handled_at': self.handled_at.isoformat() + 'Z' if self.handled_at else None,
+                'topic': self.topic, 'note': self.note, 'handled_by': self.handled_by}
 
     @staticmethod
     def save(values):
