@@ -38,20 +38,63 @@ Content-Type: application/json
 
 {"name": "Ada Lovelace", "email": "ada.example.com", "message": "Hello"}
 
+### Send a message with a topic the visitor chose - expect 201. The message is saved under that
+### topic instead of the one its words point to. A topic that does not exist gives 400
+POST {{baseUrl}}/api/odin/contact
+Content-Type: application/json
+
+{"name": "Ada Lovelace", "email": "ada@example.com", "message": "Hello", "topic": "press"}
+
 ### The rest need an Admin's login. Sign in first (the session cookie is kept for the requests below):
 ### POST {{baseUrl}}/login with username and password from your local .env, or through the frontend.
 
-### Read every message, newest first - expect 200 with new_count, handled_count and messages.
-### Without a login 401; signed in but not an Admin 403
+### Read every message, newest first - expect 200 with new_count, handled_count, spam_count and
+### messages, each with its topic, note and handled_by. Without a login 401; not an Admin 403
 GET {{baseUrl}}/api/odin/messages
 Accept: application/json
 
-### Mark message 1 handled - expect 200 and the message with status handled and handled_at.
-### Send "new" to mark it new again. An id no message has gives 404
+### Triage the inbox - expect 200 with messages (newest first, spam left out), counts (how many
+### messages each topic has: pilot, school, press, general) and new_count, handled_count and
+### spam_count for the whole inbox. Every parameter is optional: search '', topic all, status all
+GET {{baseUrl}}/api/odin/messages/triage?search=team&topic=pilot&status=all
+Accept: application/json
+
+### Triage only the spam - expect 200 with just the messages marked spam
+GET {{baseUrl}}/api/odin/messages/triage?status=spam
+Accept: application/json
+
+### Triage with a topic that does not exist - expect 400 and errors naming topic
+GET {{baseUrl}}/api/odin/messages/triage?topic=sports
+Accept: application/json
+
+### Mark message 1 handled - expect 200 and the message with status handled, handled_at and
+### handled_by (the signed-in Admin's uid). Send "new" or "spam" to clear both. An id no message
+### has gives 404
 PUT {{baseUrl}}/api/odin/messages
 Content-Type: application/json
 
 {"id": 1, "status": "handled"}
+
+### Fix message 1's topic - expect 200 and the message with the new topic. A later triage lists it
+### under that topic. A topic that is not pilot, school, press or general gives 400
+PUT {{baseUrl}}/api/odin/messages
+Content-Type: application/json
+
+{"id": 1, "topic": "press"}
+
+### Keep a private note on message 1 - expect 200 and the message with the note. "" clears it;
+### over 1000 characters gives 400. Sending only the id gives 400
+PUT {{baseUrl}}/api/odin/messages
+Content-Type: application/json
+
+{"id": 1, "note": "Called back on Monday"}
+
+### Delete message 1 for good - expect 200 when it is marked spam, 400 when it is not, and 404
+### for an id no message has
+DELETE {{baseUrl}}/api/odin/messages
+Content-Type: application/json
+
+{"id": 1}
 
 ### Change some of the site basics (Admin only) - expect 200 and the site basics with the change.
 ### Every field is required, so null or blank is refused with 400 and errors naming the field
