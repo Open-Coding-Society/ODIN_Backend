@@ -75,13 +75,26 @@ def forget_contact_counts():
         _sent.clear()
 
 
-def checked_message(body):
+def topic_for(text):
+    """The topic of a message: the first topic in TOPIC_KEYWORDS with a keyword in the text, or
+    'general'. A plain substring match, so "students" matches "student"."""
+    text = text.lower()
+    for topic, keywords in TOPIC_KEYWORDS:
+        for keyword in keywords:
+            if keyword in text:
+                return topic
+    return 'general'
+
+
+def checked_message(body, allow_topic=False):
     """(values, errors) from what the form sent. errors is None, or {key: problem} for each key
-    that cannot be saved, so the form can say what to fix."""
+    that cannot be saved, so the form can say what to fix. With allow_topic the contact form may
+    also send a topic the visitor chose; the pilot form, which shares this check, may not."""
     if not isinstance(body, dict):
         return None, {'body': 'must be a JSON object'}
     errors = {}
-    unknown = sorted(set(body) - set(FIELDS))
+    allowed = set(FIELDS) | ({'topic'} if allow_topic else set())
+    unknown = sorted(set(body) - allowed)
     if unknown:
         errors[unknown[0]] = 'is not part of a message'
     values = {}
@@ -96,6 +109,12 @@ def checked_message(body):
             values[key] = value
     if 'email' in values and not EMAIL_PATTERN.fullmatch(values['email']):
         errors['email'] = 'must be an email address, such as name@example.com'
+    # Left out, null or blank means the visitor did not choose, and topic_for picks one
+    if allow_topic and body.get('topic') not in (None, ''):
+        if body['topic'] in TOPICS:
+            values['topic'] = body['topic']
+        else:
+            errors['topic'] = f"must be one of {', '.join(TOPICS)}"
     return (None, errors) if errors else (values, None)
 
 
@@ -126,6 +145,8 @@ class OdinMessage(db.Model):
         for key in FIELDS:
             setattr(self, key, values[key])
         self.status = 'new'
+        # The topic the visitor chose, or else the one its words point to
+        self.topic = values.get('topic') or topic_for(values['name'] + ' ' + values['message'])
 
     def __repr__(self):
         return f"OdinMessage(id={self.id}, status={self.status})"

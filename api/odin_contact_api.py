@@ -25,8 +25,9 @@ class OdinContactAPI:
 
     class _Contact(Resource):
         def post(self):
-            ''' Saves one message from the contact form: name, email and message '''
-            values, errors = checked_message(json_object())
+            ''' Saves one message from the contact form: name, email and message, and the topic if
+            the visitor chose one '''
+            values, errors = checked_message(json_object(), allow_topic=True)
             if errors:
                 return {'message': 'The message could not be sent. Check the notes beside the fields.', 'errors': errors}, 400
             # Counted only once the message is usable, so a visitor fixing a typo is not held back
