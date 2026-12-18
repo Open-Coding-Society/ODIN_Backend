@@ -1,10 +1,11 @@
-from flask import Blueprint, request
+from flask import Blueprint, g, request
 from flask_restful import Api, Resource
 from api.authorize import token_required
 from api.request_body import json_object
 from __init__ import db
 from model import account_types
-from model.odin_message import STATUSES, TOPICS, OdinMessage, checked_message, contact_allowed, triage_messages
+from model.odin_message import (NOTE_MAX, STATUSES, TOPICS, OdinMessage, checked_message, contact_allowed,
+                                triage_messages)
 
 # The longest search the triage takes; anything longer is cut, not refused
 SEARCH_MAX = 100
@@ -52,15 +53,24 @@ class OdinContactAPI:
 
         @token_required(account_types.admin_role())
         def put(self):
-            ''' Marks one message new or handled: {"id": 3, "status": "handled"} '''
+            ''' Changes one message's status, topic or note: {"id": 3, "status": "handled"},
+            {"id": 3, "topic": "press"} or {"id": 3, "note": "Called back"}, or several at once '''
             body = json_object()
-            message_id, status = body.get('id'), body.get('status')
+            message_id = body.get('id')
             errors = {}
             if isinstance(message_id, bool) or not isinstance(message_id, int):
                 errors['id'] = 'must be the number of a message'
-            if status not in STATUSES:
+            changes = [key for key in ('status', 'topic', 'note') if key in body]
+            if not changes:
+                errors['status'] = 'send a status, a topic or a note to change'
+            if 'status' in body and body['status'] not in STATUSES:
                 errors['status'] = f"must be one of {', '.join(STATUSES)}"
-            unknown = sorted(set(body) - {'id', 'status'})
+            if 'topic' in body and body['topic'] not in TOPICS:
+                errors['topic'] = f"must be one of {', '.join(TOPICS)}"
+            # An empty note clears it
+            if 'note' in body and (not isinstance(body['note'], str) or len(body['note']) > NOTE_MAX):
+                errors['note'] = f'must be text of up to {NOTE_MAX} characters'
+            unknown = sorted(set(body) - {'id', 'status', 'topic', 'note'})
             if unknown:
                 errors[unknown[0]] = 'cannot be changed here'
             if errors:
@@ -68,7 +78,28 @@ class OdinContactAPI:
             message = db.session.get(OdinMessage, message_id)
             if message is None:
                 return {'message': 'No message has that number.'}, 404
-            return message.mark(status).read()
+            if 'topic' in body or 'note' in body:
+                note = body.get('note')
+                message.file(topic=body.get('topic'), note=note.strip() if note is not None else None)
+            if 'status' in body:
+                # The Admin who marked it, so another Admin knows who answered
+                message.mark(body['status'], admin=g.current_user.uid)
+            return message.read()
+
+        @token_required(account_types.admin_role())
+        def delete(self):
+            ''' Deletes one message marked spam, for good: {"id": 3}. Any other message is kept '''
+            body = json_object()
+            message_id = body.get('id')
+            if isinstance(message_id, bool) or not isinstance(message_id, int) or set(body) != {'id'}:
+                return {'message': 'The message could not be deleted.', 'errors': {'id': 'send only the number of a message'}}, 400
+            message = db.session.get(OdinMessage, message_id)
+            if message is None:
+                return {'message': 'No message has that number.'}, 404
+            if message.status != 'spam':
+                return {'message': 'Only a message marked spam can be deleted.'}, 400
+            message.remove()
+            return {'message': 'The message was deleted.', 'id': message_id}
 
     class _Triage(Resource):
         @token_required(account_types.admin_role())

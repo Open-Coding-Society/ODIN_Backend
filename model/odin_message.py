@@ -201,10 +201,32 @@ class OdinMessage(db.Model):
             raise
         return message
 
-    def mark(self, status):
-        """Marks the message new or handled. The caller has checked the status is one of STATUSES."""
+    def mark(self, status, admin=None):
+        """Marks the message new, handled or spam. The caller has checked the status is one of
+        STATUSES. Handled keeps when and by which Admin; new or spam clears both."""
         self.status = status
-        self.handled_at = datetime.utcnow() if status == 'handled' else None
+        handled = status == 'handled'
+        self.handled_at = datetime.utcnow() if handled else None
+        self.handled_by = admin if handled else None
+        return self._commit()
+
+    def file(self, topic=None, note=None):
+        """Changes the topic, the note, or both; None leaves one as it is, and an empty note
+        clears it. The caller has checked the note's length."""
+        if topic is not None:
+            if topic not in TOPICS:
+                raise ValueError(f"topic must be one of {', '.join(TOPICS)}")
+            self.topic = topic
+        if note is not None:
+            self.note = note or None
+        return self._commit()
+
+    def remove(self):
+        """Deletes the message for good. The caller has checked it is spam."""
+        db.session.delete(self)
+        return self._commit()
+
+    def _commit(self):
         try:
             db.session.commit()
         except Exception:
