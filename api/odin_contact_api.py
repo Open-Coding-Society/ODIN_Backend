@@ -4,10 +4,18 @@ from api.authorize import token_required
 from api.request_body import json_object
 from __init__ import db
 from model import account_types
-from model.odin_message import STATUSES, OdinMessage, checked_message, contact_allowed
+from model.odin_message import STATUSES, TOPICS, OdinMessage, checked_message, contact_allowed, triage_messages
+
+# The longest search the triage takes; anything longer is cut, not refused
+SEARCH_MAX = 100
 
 odin_contact_api = Blueprint('odin_contact_api', __name__, url_prefix='/api/odin')
 api = Api(odin_contact_api)
+
+
+def _status_counts(messages):
+    """How many messages in the whole inbox are new, handled and spam."""
+    return {f'{status}_count': sum(1 for message in messages if message['status'] == status) for status in STATUSES}
 
 
 def _visitor_address():
@@ -38,10 +46,9 @@ class OdinContactAPI:
     class _Messages(Resource):
         @token_required(account_types.admin_role())
         def get(self):
-            ''' Every message, newest first, and how many are new and handled '''
+            ''' Every message, newest first, and how many are new, handled and spam '''
             messages = [message.read() for message in OdinMessage.newest_first()]
-            new = sum(1 for message in messages if message['status'] == 'new')
-            return {'new_count': new, 'handled_count': len(messages) - new, 'messages': messages}
+            return {**_status_counts(messages), 'messages': messages}
 
         @token_required(account_types.admin_role())
         def put(self):
@@ -63,5 +70,25 @@ class OdinContactAPI:
                 return {'message': 'No message has that number.'}, 404
             return message.mark(status).read()
 
+    class _Triage(Resource):
+        @token_required(account_types.admin_role())
+        def get(self):
+            ''' The messages that match ?search=&topic=&status=, newest first, with each topic's
+            count and the whole inbox's new, handled and spam counts. Spam shows only when asked for '''
+            search = request.args.get('search', '').strip()[:SEARCH_MAX]
+            topic = request.args.get('topic', 'all')
+            status = request.args.get('status', 'all')
+            errors = {}
+            if topic != 'all' and topic not in TOPICS:
+                errors['topic'] = f"must be all or one of {', '.join(TOPICS)}"
+            if status != 'all' and status not in STATUSES:
+                errors['status'] = f"must be all or one of {', '.join(STATUSES)}"
+            if errors:
+                return {'message': 'The messages could not be filtered.', 'errors': errors}, 400
+            messages = [m.read() for m in OdinMessage.newest_first()]
+            results, counts = triage_messages(messages, search, topic, status)
+            return {'messages': results, 'counts': counts, **_status_counts(messages)}, 200, {'Cache-Control': 'no-store'}
+
     api.add_resource(_Contact, '/contact')
     api.add_resource(_Messages, '/messages')
+    api.add_resource(_Triage, '/messages/triage')
