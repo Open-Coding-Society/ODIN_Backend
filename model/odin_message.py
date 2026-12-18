@@ -86,6 +86,39 @@ def topic_for(text):
     return 'general'
 
 
+def triage_messages(messages, search, topic, status):
+    """(results, counts) for the Admin's inbox. messages is a list of dicts, as read() gives
+    them, newest first; results keeps that order. search is text to look for in the name and
+    message, topic and status are one of TOPICS or STATUSES, or 'all'. counts is how many messages
+    each topic has, counted before any filter, so the Admin sees the whole inbox's mix."""
+    results = []
+    counts = {name: 0 for name in TOPICS}
+    for msg in messages:
+        text = (msg['name'] + ' ' + msg['message']).lower()
+        # A message saved before topics were kept has none yet, so it gets one here
+        msg_topic = msg.get('topic')
+        if not msg_topic:
+            msg_topic = topic_for(text)
+        counts[msg_topic] += 1
+
+        keep = True
+        # The topic filter
+        if topic != 'all' and msg_topic != topic:
+            keep = False
+        # Spam is hidden unless the Admin asks for it
+        if status == 'all' and msg['status'] == 'spam':
+            keep = False
+        # The status filter
+        if status != 'all' and msg['status'] != status:
+            keep = False
+        # The search, which ignores capitals
+        if search != '' and search.lower() not in text:
+            keep = False
+        if keep:
+            results.append(msg)
+    return results, counts
+
+
 def checked_message(body, allow_topic=False):
     """(values, errors) from what the form sent. errors is None, or {key: problem} for each key
     that cannot be saved, so the form can say what to fix. With allow_topic the contact form may
