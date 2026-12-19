@@ -15,12 +15,23 @@ FIELDS = {
     'message': (TEXT, 2000),
 }
 
-# A message is new until an Admin marks it handled. An Admin can mark it new again.
-STATUSES = ('new', 'handled')
+# A message is new until an Admin marks it handled, or spam. An Admin can mark it new again.
+STATUSES = ('new', 'handled', 'spam')
+
+# The longest private note an Admin can keep on a message (checked in api/odin_contact_api.py)
+NOTE_MAX = 1000
 
 # What a message is about, picked on the form: a pilot or trial, a school or team visit, the press,
-# or something else. Optional, so a message from an older form, or one saved before topics, has none.
+# or something else. Optional on the form: topic_for picks one from the words when the visitor does not.
 TOPICS = ('pilot', 'visit', 'press', 'other')
+
+# [topic, its keywords], checked in this order: the first topic with a keyword in the message wins,
+# so "a school team" is a pilot. A list, not a dict, so the order is plain to see.
+TOPIC_KEYWORDS = [
+    ['pilot', ['clinic', 'trial', 'hospital', 'pilot', 'team', 'try']],
+    ['visit', ['school', 'teacher', 'district', 'student']],
+    ['press', ['article', 'interview', 'reporter', 'news']],
+]
 
 # The details a pilot request adds. JSON key: (what it holds, max length). The organization is
 # required for a pilot; the rest are optional.
@@ -71,6 +82,50 @@ def forget_contact_counts():
     """Clears the counts, for a test that sends many messages."""
     with _sent_lock:
         _sent.clear()
+
+
+def topic_for(text):
+    """The topic of a message: the first topic in TOPIC_KEYWORDS with a keyword in the text, or
+    'other'. A plain substring match, so "students" matches "student"."""
+    text = text.lower()
+    for topic, keywords in TOPIC_KEYWORDS:
+        for keyword in keywords:
+            if keyword in text:
+                return topic
+    return 'other'
+
+
+def triage_messages(messages, search, topic, status):
+    """(results, counts) for the Admin's inbox. messages is a list of dicts, as read() gives
+    them, newest first; results keeps that order. search is text to look for in the name and
+    message, topic and status are one of TOPICS or STATUSES, or 'all'. counts is how many messages
+    each topic has, counted before any filter, so the Admin sees the whole inbox's mix."""
+    results = []
+    counts = {name: 0 for name in TOPICS}
+    for msg in messages:
+        text = (msg['name'] + ' ' + msg['message']).lower()
+        # A message saved before topics were kept has none yet, so it gets one here
+        msg_topic = msg.get('topic')
+        if not msg_topic:
+            msg_topic = topic_for(text)
+        counts[msg_topic] += 1
+
+        keep = True
+        # The topic filter
+        if topic != 'all' and msg_topic != topic:
+            keep = False
+        # Spam is hidden unless the Admin asks for it
+        if status == 'all' and msg['status'] == 'spam':
+            keep = False
+        # The status filter
+        if status != 'all' and msg['status'] != status:
+            keep = False
+        # The search, which ignores capitals
+        if search != '' and search.lower() not in text:
+            keep = False
+        if keep:
+            results.append(msg)
+    return results, counts
 
 
 def checked_message(body):
@@ -148,22 +203,27 @@ class OdinMessage(db.Model):
     created_at = db.Column(db.DateTime, nullable=False, default=datetime.utcnow, index=True)
     status = db.Column(db.String(20), nullable=False, default='new')
     handled_at = db.Column(db.DateTime, nullable=True)
-    # One of TOPICS, or None for a message without one. scripts/db_upgrade.py adds it to an older database.
+    # Each new column allows NULL, so scripts/db_upgrade.py adds it to the live table in place.
+    # topic is NULL for a message saved before topics were kept; triage_messages fills it in.
     topic = db.Column(db.String(20), nullable=True)
+    note = db.Column(db.Text, nullable=True)
+    handled_by = db.Column(db.String(255), nullable=True)
 
     def __init__(self, values):
         for key in FIELDS:
             setattr(self, key, values[key])
-        self.topic = values.get('topic')
         self.status = 'new'
+        # The topic the visitor chose, or else the one its words point to
+        self.topic = values.get('topic') or topic_for(values['name'] + ' ' + values['message'])
 
     def __repr__(self):
         return f"OdinMessage(id={self.id}, status={self.status})"
 
     def read(self):
         return {'id': self.id, 'name': self.name, 'email': self.email, 'message': self.message,
-                'topic': self.topic, 'created_at': self.created_at.isoformat() + 'Z', 'status': self.status,
-                'handled_at': self.handled_at.isoformat() + 'Z' if self.handled_at else None}
+                'created_at': self.created_at.isoformat() + 'Z', 'status': self.status,
+                'handled_at': self.handled_at.isoformat() + 'Z' if self.handled_at else None,
+                'topic': self.topic, 'note': self.note, 'handled_by': self.handled_by}
 
     @staticmethod
     def save(values):
@@ -176,10 +236,32 @@ class OdinMessage(db.Model):
             raise
         return message
 
-    def mark(self, status):
-        """Marks the message new or handled. The caller has checked the status is one of STATUSES."""
+    def mark(self, status, admin=None):
+        """Marks the message new, handled or spam. The caller has checked the status is one of
+        STATUSES. Handled keeps when and by which Admin; new or spam clears both."""
         self.status = status
-        self.handled_at = datetime.utcnow() if status == 'handled' else None
+        handled = status == 'handled'
+        self.handled_at = datetime.utcnow() if handled else None
+        self.handled_by = admin if handled else None
+        return self._commit()
+
+    def file(self, topic=None, note=None):
+        """Changes the topic, the note, or both; None leaves one as it is, and an empty note
+        clears it. The caller has checked the note's length."""
+        if topic is not None:
+            if topic not in TOPICS:
+                raise ValueError(f"topic must be one of {', '.join(TOPICS)}")
+            self.topic = topic
+        if note is not None:
+            self.note = note or None
+        return self._commit()
+
+    def remove(self):
+        """Deletes the message for good. The caller has checked it is spam."""
+        db.session.delete(self)
+        return self._commit()
+
+    def _commit(self):
         try:
             db.session.commit()
         except Exception:

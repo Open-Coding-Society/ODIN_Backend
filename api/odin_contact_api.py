@@ -1,14 +1,23 @@
-from flask import Blueprint, request
+from flask import Blueprint, g, request
 from flask_restful import Api, Resource
 from api.authorize import token_required
 from api.request_body import json_object
 from __init__ import db
 from model import account_types
-from model.odin_message import STATUSES, OdinMessage, checked_message, checked_pilot, contact_allowed
+from model.odin_message import (NOTE_MAX, STATUSES, TOPICS, OdinMessage, checked_message, checked_pilot,
+                                contact_allowed, triage_messages)
 from model.odin_pilot import OdinPilot
+
+# The longest search the triage takes; anything longer is cut, not refused
+SEARCH_MAX = 100
 
 odin_contact_api = Blueprint('odin_contact_api', __name__, url_prefix='/api/odin')
 api = Api(odin_contact_api)
+
+
+def _status_counts(messages):
+    """How many messages in the whole inbox are new, handled and spam."""
+    return {f'{status}_count': sum(1 for message in messages if message['status'] == status) for status in STATUSES}
 
 
 def _visitor_address():
@@ -60,22 +69,30 @@ class OdinContactAPI:
     class _Messages(Resource):
         @token_required(account_types.admin_role())
         def get(self):
-            ''' Every message, newest first, and how many are new and handled '''
+            ''' Every message, newest first, and how many are new, handled and spam '''
             messages = [message.read() for message in OdinMessage.newest_first()]
-            new = sum(1 for message in messages if message['status'] == 'new')
-            return {'new_count': new, 'handled_count': len(messages) - new, 'messages': messages}
+            return {**_status_counts(messages), 'messages': messages}
 
         @token_required(account_types.admin_role())
         def put(self):
-            ''' Marks one message new or handled: {"id": 3, "status": "handled"} '''
+            ''' Changes one message's status, topic or note: {"id": 3, "status": "handled"},
+            {"id": 3, "topic": "press"} or {"id": 3, "note": "Called back"}, or several at once '''
             body = json_object()
-            message_id, status = body.get('id'), body.get('status')
+            message_id = body.get('id')
             errors = {}
             if isinstance(message_id, bool) or not isinstance(message_id, int):
                 errors['id'] = 'must be the number of a message'
-            if status not in STATUSES:
+            changes = [key for key in ('status', 'topic', 'note') if key in body]
+            if not changes:
+                errors['status'] = 'send a status, a topic or a note to change'
+            if 'status' in body and body['status'] not in STATUSES:
                 errors['status'] = f"must be one of {', '.join(STATUSES)}"
-            unknown = sorted(set(body) - {'id', 'status'})
+            if 'topic' in body and body['topic'] not in TOPICS:
+                errors['topic'] = f"must be one of {', '.join(TOPICS)}"
+            # An empty note clears it
+            if 'note' in body and (not isinstance(body['note'], str) or len(body['note']) > NOTE_MAX):
+                errors['note'] = f'must be text of up to {NOTE_MAX} characters'
+            unknown = sorted(set(body) - {'id', 'status', 'topic', 'note'})
             if unknown:
                 errors[unknown[0]] = 'cannot be changed here'
             if errors:
@@ -83,7 +100,48 @@ class OdinContactAPI:
             message = db.session.get(OdinMessage, message_id)
             if message is None:
                 return {'message': 'No message has that number.'}, 404
-            return message.mark(status).read()
+            if 'topic' in body or 'note' in body:
+                note = body.get('note')
+                message.file(topic=body.get('topic'), note=note.strip() if note is not None else None)
+            if 'status' in body:
+                # The Admin who marked it, so another Admin knows who answered
+                message.mark(body['status'], admin=g.current_user.uid)
+            return message.read()
+
+        @token_required(account_types.admin_role())
+        def delete(self):
+            ''' Deletes one message marked spam, for good: {"id": 3}. Any other message is kept '''
+            body = json_object()
+            message_id = body.get('id')
+            if isinstance(message_id, bool) or not isinstance(message_id, int) or set(body) != {'id'}:
+                return {'message': 'The message could not be deleted.', 'errors': {'id': 'send only the number of a message'}}, 400
+            message = db.session.get(OdinMessage, message_id)
+            if message is None:
+                return {'message': 'No message has that number.'}, 404
+            if message.status != 'spam':
+                return {'message': 'Only a message marked spam can be deleted.'}, 400
+            message.remove()
+            return {'message': 'The message was deleted.', 'id': message_id}
+
+    class _Triage(Resource):
+        @token_required(account_types.admin_role())
+        def get(self):
+            ''' The messages that match ?search=&topic=&status=, newest first, with each topic's
+            count and the whole inbox's new, handled and spam counts. Spam shows only when asked for '''
+            search = request.args.get('search', '').strip()[:SEARCH_MAX]
+            topic = request.args.get('topic', 'all')
+            status = request.args.get('status', 'all')
+            errors = {}
+            if topic != 'all' and topic not in TOPICS:
+                errors['topic'] = f"must be all or one of {', '.join(TOPICS)}"
+            if status != 'all' and status not in STATUSES:
+                errors['status'] = f"must be all or one of {', '.join(STATUSES)}"
+            if errors:
+                return {'message': 'The messages could not be filtered.', 'errors': errors}, 400
+            messages = [m.read() for m in OdinMessage.newest_first()]
+            results, counts = triage_messages(messages, search, topic, status)
+            return {'messages': results, 'counts': counts, **_status_counts(messages)}, 200, {'Cache-Control': 'no-store'}
 
     api.add_resource(_Contact, '/contact')
     api.add_resource(_Messages, '/messages')
+    api.add_resource(_Triage, '/messages/triage')
