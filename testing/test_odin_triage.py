@@ -18,11 +18,11 @@ def message(name, text, topic, status):
 
 # Newest first, as the backend sends them
 A = message('A', 'Our team would like to try this before the season', 'pilot', 'new')
-B = message('B', 'Cool site! Is there an app version?', 'general', 'new')
+B = message('B', 'Cool site! Is there an app version?', 'other', 'new')
 C = message('C', 'Team discount, click here', 'pilot', 'spam')
 D = message('D', 'Our hospital wants a trial', 'pilot', 'handled')
 INBOX = [A, B, C, D]
-ALL_COUNTS = {'pilot': 3, 'school': 0, 'press': 0, 'general': 1}
+ALL_COUNTS = {'pilot': 3, 'visit': 0, 'press': 0, 'other': 1}
 
 
 def names(messages):
@@ -51,7 +51,7 @@ class TriageMessages(unittest.TestCase):
         self.assertEqual(counts, ALL_COUNTS)
 
     def test_a_topic_with_no_messages_gives_an_empty_list(self):
-        results, counts = triage_messages(INBOX, '', 'school', 'all')
+        results, counts = triage_messages(INBOX, '', 'visit', 'all')
         self.assertEqual(results, [])
         self.assertEqual(counts, ALL_COUNTS)
 
@@ -60,25 +60,25 @@ class TriageMessages(unittest.TestCase):
         self.assertEqual(names(triage_messages(INBOX, '', 'all', 'new')[0]), ['A', 'B'])
 
     def test_the_search_looks_at_the_name_too(self):
-        self.assertEqual(names(triage_messages([message('Reporter Jo', 'Hi', 'general', 'new')], 'jo', 'all', 'all')[0]), ['Reporter Jo'])
+        self.assertEqual(names(triage_messages([message('Reporter Jo', 'Hi', 'other', 'new')], 'jo', 'all', 'all')[0]), ['Reporter Jo'])
 
     def test_an_empty_inbox(self):
         results, counts = triage_messages([], '', 'all', 'all')
         self.assertEqual(results, [])
-        self.assertEqual(counts, {'pilot': 0, 'school': 0, 'press': 0, 'general': 0})
+        self.assertEqual(counts, {'pilot': 0, 'visit': 0, 'press': 0, 'other': 0})
 
     def test_a_message_with_no_saved_topic_gets_one(self):
         old = message('E', 'My students want to learn about this', None, 'new')
-        results, counts = triage_messages([old], '', 'school', 'all')
+        results, counts = triage_messages([old], '', 'visit', 'all')
         self.assertEqual(names(results), ['E'])
-        self.assertEqual(counts['school'], 1)
+        self.assertEqual(counts['visit'], 1)
 
     def test_a_saved_topic_is_never_overwritten(self):
         # Its words point to pilot, but an Admin filed it as press
         filed = message('F', 'Our team wants a trial', 'press', 'new')
         results, counts = triage_messages([filed], '', 'press', 'all')
         self.assertEqual(names(results), ['F'])
-        self.assertEqual(counts, {'pilot': 0, 'school': 0, 'press': 1, 'general': 0})
+        self.assertEqual(counts, {'pilot': 0, 'visit': 0, 'press': 1, 'other': 0})
         self.assertEqual(filed['topic'], 'press')
 
     def test_the_list_it_was_given_is_not_changed(self):
@@ -89,10 +89,10 @@ class TriageMessages(unittest.TestCase):
 
 class TopicFor(unittest.TestCase):
     def test_a_keyword_inside_a_longer_word(self):
-        self.assertEqual(topic_for('my students want to learn about this'), 'school')
+        self.assertEqual(topic_for('my students want to learn about this'), 'visit')
 
-    def test_no_keyword_is_general(self):
-        self.assertEqual(topic_for('hello there'), 'general')
+    def test_no_keyword_is_other(self):
+        self.assertEqual(topic_for('hello there'), 'other')
 
     def test_capitals_do_not_matter(self):
         self.assertEqual(topic_for('A REPORTER here'), 'press')
@@ -162,7 +162,7 @@ class TriageEndpoint(unittest.TestCase):
         self.assertEqual(answer.headers.get('Cache-Control'), 'no-store')
         body = answer.get_json()
         topics = {msg['message']: msg['topic'] for msg in body['messages']}
-        self.assertEqual(topics['Hello there'], 'general')
+        self.assertEqual(topics['Hello there'], 'other')
         self.assertEqual(sum(body['counts'].values()), len(body['messages']) + body['spam_count'])
         for key in ('new_count', 'handled_count', 'spam_count'):
             self.assertIsInstance(body[key], int)
@@ -208,10 +208,10 @@ class TriageEndpoint(unittest.TestCase):
     def test_a_visitor_may_choose_a_topic(self):
         self.forget()
         visitor = self.app.test_client()
-        sent = visitor.post('/api/odin/contact', json={'name': 'V', 'email': 'v@example.com', 'message': 'Our team, again', 'topic': 'school'})
+        sent = visitor.post('/api/odin/contact', json={'name': 'V', 'email': 'v@example.com', 'message': 'Our team, again', 'topic': 'visit'})
         self.assertEqual(sent.status_code, 201)
         with self.app.app_context():
-            self.assertEqual(self.db.session.get(self.OdinMessage, sent.get_json()['id']).topic, 'school')
+            self.assertEqual(self.db.session.get(self.OdinMessage, sent.get_json()['id']).topic, 'visit')
         self.assertEqual(visitor.post('/api/odin/contact', json={'name': 'V', 'email': 'v@example.com', 'message': 'Hi', 'topic': 'sports'}).status_code, 400)
         self.forget()
 

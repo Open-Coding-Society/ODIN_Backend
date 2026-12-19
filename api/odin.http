@@ -54,7 +54,7 @@ GET {{baseUrl}}/api/odin/messages
 Accept: application/json
 
 ### Triage the inbox - expect 200 with messages (newest first, spam left out), counts (how many
-### messages each topic has: pilot, school, press, general) and new_count, handled_count and
+### messages each topic has: pilot, visit, press, other) and new_count, handled_count and
 ### spam_count for the whole inbox. Every parameter is optional: search '', topic all, status all
 GET {{baseUrl}}/api/odin/messages/triage?search=team&topic=pilot&status=all
 Accept: application/json
@@ -76,7 +76,7 @@ Content-Type: application/json
 {"id": 1, "status": "handled"}
 
 ### Fix message 1's topic - expect 200 and the message with the new topic. A later triage lists it
-### under that topic. A topic that is not pilot, school, press or general gives 400
+### under that topic. A topic that is not pilot, visit, press or other gives 400
 PUT {{baseUrl}}/api/odin/messages
 Content-Type: application/json
 
