@@ -96,7 +96,8 @@ class ContactRequests(unittest.TestCase):
     def test_a_message_from_an_older_form_still_saves(self):
         answer = self.post(MESSAGE)
         self.assertEqual(answer.status_code, 201)
-        self.assertIsNone(db.session.get(OdinMessage, answer.get_json()['id']).read()['topic'])
+        # No topic was chosen, so topic_for picks one from the words ("try")
+        self.assertEqual(db.session.get(OdinMessage, answer.get_json()['id']).read()['topic'], 'pilot')
 
 
 if __name__ == '__main__':
